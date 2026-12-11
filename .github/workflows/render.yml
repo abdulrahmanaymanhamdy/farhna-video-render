@@ -1,0 +1,62 @@
+name: render-invitation-video
+
+# بيتشغّل من الوركر (workflow_dispatch) لما الأدمن يدوس «صدّر فيديو».
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "مسار الدعوة (بدون /invitation/)"
+        required: true
+      origin:
+        description: "أصل الموقع"
+        required: true
+        default: "https://farhna.abdulrahmanaymantech.online"
+      job_id:
+        description: "معرّف المهمة عندنا"
+        required: true
+      callback_url:
+        description: "لينك رفع الناتج"
+        required: true
+      callback_token:
+        description: "توكن الرفع"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: تأكد من كروم و ffmpeg
+        run: |
+          google-chrome --version || {
+            wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get update -qq
+            sudo apt-get install -y /tmp/chrome.deb
+          }
+          ffmpeg -version | head -1
+
+      - name: رندر الدعوة (٣٠ ثانية، ١٠٨٠×١٩٢٠)
+        run: |
+          node render/render.mjs \
+            --url "${{ inputs.origin }}/invitation/${{ inputs.slug }}" \
+            --out out.mp4 \
+            --seconds 30
+
+      - name: ارفع الناتج على الموقع
+        run: |
+          set -e
+          ls -lh out.mp4
+          curl -sS --fail-with-body -X POST "${{ inputs.callback_url }}" \
+            -H "x-job-token: ${{ inputs.callback_token }}" \
+            -F "job=${{ inputs.job_id }}" \
+            -F "file=@out.mp4;type=video/mp4" \
+            -w "\nHTTP %{http_code}\n"
