@@ -19,7 +19,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 
 const URL_IN = arg('url');
 const OUT = arg('out', '/tmp/invitation.mp4');
-const SECONDS = parseFloat(arg('seconds', '30'));
+const MAXMB = parseFloat(arg('max-mb', '20'));   // سقف حجم الملف (حد الرفع على الموقع 24 ميجا)
 const FPS = parseInt(arg('fps', '30'), 10);
 const W = parseInt(arg('width', '1080'), 10);
 const H = parseInt(arg('height', '1920'), 10);
@@ -126,7 +126,7 @@ window.__fh = (function(){
   };
   window.__fhInfo = function(){
     var ss = secs();
-    return { count: ss.length, tops: ss.map(function(s){ return Math.round(topOf(s)); }), docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
+    return { count: ss.length, tops: ss.map(function(s){ return Math.round(topOf(s)); }), heights: ss.map(function(s){ return Math.round(s.getBoundingClientRect().height); }), vh: window.innerHeight, docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
   };
   window.__fhStopTour = function(){
     try { window.dispatchEvent(new Event('touchstart', { bubbles: true })); } catch(e){}
@@ -176,21 +176,42 @@ async function main() {
     await evaluate(`(function(){var s=document.createElement('style');s.id='fhvid-clean';s.textContent=${JSON.stringify(CLEAN_CSS)};document.head.appendChild(s);window.scrollTo(0,0);return true;})()`);
     await sleep(400);
 
-    // تايم لاين
-    const intro = 1.1;                 // الستارة مقفولة
-    const openAnim = 2.3;              // أنيميشن الفتح
-    const hero = 3.6;                  // الأسماء
-    const tail = 0.5;
+    // تايم لاين: بيتحسب من محتوى الدعوة — كل السكشنز لحد آخر واحد
+    const intro = 1.0;        // الستارة مقفولة
+    const openAnim = 2.4;     // أنيميشن الفتح
+    const hero = 3.4;         // الأسماء
+    const TRANS = 0.9;        // مدة السكرول بين وقفة ووقفة
+    const DWELL = 4.4;        // وقفة القراءة عند كل سكشن
+    const per = TRANS + DWELL;
+    const tail = 2.4;         // وقفة أخيرة على آخر سكشن
     const n = info.count;
-    const per = Math.min(4.2, Math.max(1.8, (SECONDS - intro - openAnim - hero - tail) / Math.max(1, n - 1)));
+    const vh = info.vh || CSSH;
+    const heights = info.heights || [];
+    const stops = [];
+    for (let i = 0; i < n; i++) {   // كل السكشنز من أول واحد
+      const top = info.tops[i];
+      stops.push({ y: Math.max(0, top - 6), hold: per });
+      const h = heights[i] || 0;
+      if (h > vh * 1.05) {   // سكشن أطول من الشاشة: وقفات جواه لحد آخره
+        for (let off = vh * 0.85; off < h - vh * 0.55; off += vh * 0.85) stops.push({ y: Math.round(top + off), hold: per });
+      }
+    }
+    const lastTop = info.tops[n - 1];
+    const lastBottom = lastTop + (heights[n - 1] || vh);
+    const endY = Math.max(lastTop, Math.round(lastBottom - vh + 24));
+    if (stops.length && Math.abs(endY - stops[stops.length - 1].y) < 40) stops[stops.length - 1].hold += tail;
+    else stops.push({ y: endY, hold: tail });
+
     const plan = [];
     let t = intro;
     plan.push({ at: t, what: 'open' });
     t += openAnim;
-    plan.push({ at: t, what: 'hero', hold: hero });
+    plan.push({ at: t, what: 'hero' });
     t += hero;
-    for (let i = 1; i < n; i++) { plan.push({ at: t, what: 'section', i, hold: per }); t += per; }
-    console.log('→ خطة:', plan.map((p) => p.what + (p.i !== undefined ? '#' + p.i : '')).join(' → '), '| لكل سكشن', per.toFixed(2) + 'ث');
+    for (const st of stops) { plan.push({ at: t, what: 'scroll', y: st.y }); t += st.hold; }
+    const TOTAL = Math.round(t * 1000) / 1000;
+    console.log('→ خطة:', ['open', 'hero'].concat(stops.map((x) => 'y' + x.y)).join(' → '));
+    console.log('→ وقفات:', stops.length + 1, '| المدة المحسوبة:', TOTAL.toFixed(2) + 'ث');
 
     // ابدأ التسجيل
     const frames = [];
@@ -216,11 +237,11 @@ async function main() {
         await evaluate("window.__fhStopTour()");   // نوقف العرض التلقائي بتاع الصفحة
       } else if (step.what === 'hero') {
         await evaluate("window.__fhScrollTo(0, 500)");
-      } else if (step.what === 'section') {
-        await evaluate(`window.__fhScrollTo(${info.tops[step.i]} - 6, 900)`);
+      } else {
+        await evaluate(`window.__fhScrollTo(${step.y}, ${Math.round(TRANS * 1000)})`);
       }
     }
-    await waitUntil(SECONDS * 1000);
+    await waitUntil(TOTAL * 1000);
     await send('Page.stopScreencast');
     await sleep(300);
 
@@ -238,7 +259,7 @@ async function main() {
     }
     // نكمّل لـ30 ثانية بالظبط لو آخر فريم جه قبل كده
     const covered = frames.reduce((a, f, i) => a + (i + 1 < frames.length ? Math.max(0.004, (frames[i + 1].ts - frames[i].ts) / unit) : 0), 0);
-    const pad = Math.max(0, SECONDS - covered);
+    const pad = Math.max(0, TOTAL - covered);
     if (pad > 0.01) list.push(`duration ${pad.toFixed(4)}`);
     list.push(`file '${frames[frames.length - 1].file}'`);
     const listFile = path.join(tmp, 'list.txt');
@@ -249,7 +270,7 @@ async function main() {
     await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listFile,
       '-vf', `fps=${FPS},scale=${W}:${H}:flags=lanczos,format=yuv420p`,
       '-c:v', 'libx264', '-preset', 'medium', '-crf', CRF, '-pix_fmt', 'yuv420p',
-      '-t', String(SECONDS), '-movflags', '+faststart', silent]);
+      '-t', String(TOTAL), '-movflags', '+faststart', silent]);
 
     // الصوت
     let audioFile = null;
@@ -264,10 +285,13 @@ async function main() {
           const ss = Number(mu.start) > 0 ? Number(mu.start) : 0;
           const audTmp = path.join(tmp, 'aud.m4a');
           const af = [];
-          if (ss > 0) af.push(`atrim=start=${ss}`);
-          af.push(`afade=t=in:st=0:d=0.8`, `afade=t=out:st=${Math.max(0, SECONDS - 1.2)}:d=1.2`);
-          await run('ffmpeg', ['-y', '-v', 'error', '-i', raw, '-map', '0:a:0', '-vn', '-af', af.join(','),
-            '-t', String(SECONDS), '-ac', '2', '-ar', '44100', '-c:a', 'aac', '-b:a', '192k', audTmp]);
+          af.push(`afade=t=in:st=0:d=0.8`, `afade=t=out:st=${Math.max(0, TOTAL - 1.6)}:d=1.6`);
+          const inArgs = [];
+          if (ss > 0) inArgs.push('-ss', String(ss));
+          // لو الأغنية أقصر من الفيديو: تتكرر عشان الصوت يغطي المدة كلها
+          inArgs.push('-stream_loop', '-1', '-i', raw);
+          await run('ffmpeg', ['-y', '-v', 'error', ...inArgs, '-map', '0:a:0', '-vn', '-af', af.join(','),
+            '-t', String(TOTAL), '-ac', '2', '-ar', '44100', '-c:a', 'aac', '-b:a', '192k', audTmp]);
           if (fs.existsSync(audTmp) && fs.statSync(audTmp).size > 2000) audioFile = audTmp;
         }
       } catch (e) { console.log('  (الصوت مش متاح: ' + e.message.slice(0, 120) + ')'); }
@@ -281,7 +305,20 @@ async function main() {
       await run('ffmpeg', ['-y', '-i', silent, '-c', 'copy', '-movflags', '+faststart', OUT]);
     }
 
-    const st = fs.statSync(OUT);
+    // لو الملف كبر عن السقف: إعادة ترميز ببت ريت محسوب عشان يفضل تحت حد الرفع
+    let st = fs.statSync(OUT);
+    const capBytes = MAXMB * 1024 * 1024;
+    if (st.size > capBytes) {
+      const kbps = Math.max(500, Math.floor((capBytes * 8 * 0.9) / TOTAL / 1000) - 200);
+      console.log('→ الحجم ' + (st.size / 1048576).toFixed(1) + 'MB أكبر من السقف — إعادة ترميز على ' + kbps + 'kbps');
+      const OUT2 = OUT.replace(/\.mp4$/, '') + '-small.mp4';
+      const srcArgs = audioFile ? ['-i', silent, '-i', audioFile, '-map', '0:v:0', '-map', '1:a:0'] : ['-i', silent];
+      await run('ffmpeg', ['-y', ...srcArgs, '-c:v', 'libx264', '-preset', 'medium', '-b:v', kbps + 'k',
+        '-maxrate', Math.round(kbps * 1.3) + 'k', '-bufsize', (kbps * 2) + 'k', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', OUT2]);
+      await fsp.rename(OUT2, OUT);
+      st = fs.statSync(OUT);
+    }
     const probe = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration,size:stream=codec_name,width,height,r_frame_rate', '-of', 'json', OUT]);
     console.log('✔ تم:', OUT, (st.size / 1048576).toFixed(2) + 'MB');
     console.log(probe.out.trim());
