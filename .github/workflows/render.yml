@@ -49,12 +49,12 @@ jobs:
           command -v ffmpeg && command -v ffprobe
           ffmpeg -version 2>&1 | head -1
 
-      - name: رندر الدعوة (٣٠ ثانية، ١٠٨٠×١٩٢٠)
+      - name: رندر الدعوة (المدة من محتوى الدعوة، ١٠٨٠×١٩٢٠)
         run: |
           node render/render.mjs \
             --url "${{ inputs.origin }}/invitation/${{ inputs.slug }}" \
             --out out.mp4 \
-            --seconds 30
+            --max-mb 20
 
       - name: ارفع الناتج على الموقع
         run: |
