@@ -190,6 +190,7 @@ async function main() {
     console.log('→ فتح الصفحة');
     // نلقط الغلاف المقفول الأول (ثانيتين في أول الفيديو)
     let coverJpg = null;
+    let SEC_N = 0;
     try {
       await send('Page.navigate', { url: URL_IN });
       await sleep(900);
@@ -203,10 +204,19 @@ async function main() {
       coverJpg = path.join(tmp, 'cover.jpg');
       await run('ffmpeg', ['-y', '-v', 'error', '-i', raw, '-vf', `scale=${CSSW}:${CSSH}:flags=lanczos`, '-q:v', '2', coverJpg]);
       console.log('→ الغلاف اتلقط', CSSW + 'x' + CSSH);
+      try { SEC_N = await evaluate("document.querySelectorAll('section').length"); } catch (e) { }
     } catch (e) { console.log('  (الغلاف مش اتلقط: ' + e.message.slice(0, 80) + ')'); }
     const COVER_SEC = coverJpg ? 2.0 : 0;
     const BODY = Math.max(10, SECONDS - COVER_SEC);
-    const URL_TOUR = URL_IN + (URL_IN.indexOf('?') >= 0 ? '&' : '?') + 'tour=' + Math.round(SECONDS) + '&clean=1&mute=1';
+    // مدة العرض التلقائي: لازم يخلص العرض قبل آخر الفيديو بـ HOLD ثانية عشان آخر سكشن يثبت في الكادر
+    const HOLD = 2.0;
+    const nSec = SEC_N > 1 ? SEC_N : 6;
+    const STEP_SCROLL = 0.75;   // زمن السكرول الناعم بين سكشنين
+    const tourWall = Math.max(6, BODY - HOLD - 1.6);          // زمن العرض المطلوب
+    const gapS = (tourWall * 1000 - (nSec - 1) * STEP_SCROLL * 1000) / (nSec - 1);
+    const TOUR = Math.max(8, Math.min(120, Math.round((Math.max(900, gapS) * (nSec - 1) + 4300) / 1000)));
+    console.log('→ سكشنز:', nSec, '| مدة العرض التلقائي:', TOUR + 'ث');
+    const URL_TOUR = URL_IN + (URL_IN.indexOf('?') >= 0 ? '&' : '?') + 'tour=' + TOUR + '&clean=1&mute=1';
     console.log('→ وضع العرض التلقائي:', URL_TOUR);
     await send('Page.navigate', { url: URL_TOUR });
     await sleep(1500);
