@@ -20,6 +20,10 @@ on:
       callback_token:
         description: "توكن الرفع"
         required: true
+      pk:
+        description: "توكن معاينة المسودة (اختياري)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -52,7 +56,7 @@ jobs:
       - name: رندر الدعوة (المدة من محتوى الدعوة، ١٠٨٠×١٩٢٠)
         run: |
           node render/render.mjs \
-            --url "${{ inputs.origin }}/invitation/${{ inputs.slug }}" \
+            --url "${{ inputs.origin }}/invitation/${{ inputs.slug }}${{ inputs.pk != '' && format('?pk={0}', inputs.pk) || '' }}" \
             --out out.mp4 \
             --max-mb 20
 
