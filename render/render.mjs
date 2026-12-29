@@ -271,12 +271,13 @@ async function main() {
       if (step.what === 'open') {
         await evaluate("(function(){var e=document.getElementById('env'); if(e) e.click(); return true;})()");
         await sleep(300);
-        for (let k = 0; k < 8; k++) { await evaluate("window.__fhStopTour()"); await sleep(200); }
+        for (let k = 0; k < 20; k++) { await evaluate("window.__fhStopTour()"); await sleep(200); }
         // نفك قفل الصفحة لو لسه مقفولة، ونضمن إن السكرول مسموح
         await evaluate("(function(){ document.body.classList.remove('locked'); document.documentElement.style.overflow='auto'; document.body.style.overflow='auto'; document.documentElement.style.scrollBehavior='auto'; document.body.style.scrollBehavior='auto'; return true; })()");
       } else if (step.what === 'hero') {
         await evaluate("window.__fhScrollTo(0, 500)");
       } else {
+        await evaluate("window.__fhStopTour()");
         const got = await evaluate(`window.__fhStep(${step.y}, ${Math.round(TRANS * 1000)}).then(function(){ return Math.round(window.pageYOffset); })`);
         if (Math.abs(got - step.y) > 8) console.log('  (تحذير: وقفة ' + step.y + ' وصلت ' + got + ')');
       }
