@@ -20,6 +20,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const URL_IN = arg('url');
 const OUT = arg('out', '/tmp/invitation.mp4');
 const MAXMB = parseFloat(arg('max-mb', '20'));   // سقف حجم الملف (حد الرفع على الموقع 24 ميجا)
+const SECONDS = Math.max(12, Math.min(90, parseFloat(arg('seconds', '30')) || 30));   // المدة المستهدفة
 const FPS = parseInt(arg('fps', '30'), 10);
 const W = parseInt(arg('width', '1080'), 10);
 const H = parseInt(arg('height', '1920'), 10);
@@ -110,7 +111,7 @@ html{scrollbar-width:none!important}
 const HELPERS = `
 window.__fh = (function(){
   var reduce = false;
-  function secs(){ return [].slice.call(document.querySelectorAll('section')).filter(function(s){ return s.getBoundingClientRect().height > 60; }); }
+  function secs(){ return [].slice.call(document.querySelectorAll('section')).filter(function(s){ return s.getBoundingClientRect().height > 60 && !s.querySelector('input,textarea,select,#shr,#rsv,.rsvp'); }); }
   function topOf(el){ return el.getBoundingClientRect().top + (window.pageYOffset||0); }
   function ease(k){ return k < .5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2; }
   window.__fhScrollTo = function(y, dur){
@@ -177,13 +178,10 @@ async function main() {
     await sleep(400);
 
     // تايم لاين: بيتحسب من محتوى الدعوة — كل السكشنز لحد آخر واحد
-    const intro = 1.0;        // الستارة مقفولة
-    const openAnim = 2.4;     // أنيميشن الفتح
-    const hero = 3.4;         // الأسماء
-    const TRANS = 0.9;        // مدة السكرول بين وقفة ووقفة
-    const DWELL = 4.4;        // وقفة القراءة عند كل سكشن
-    const per = TRANS + DWELL;
-    const tail = 2.4;         // وقفة أخيرة على آخر سكشن
+    const intro = 0.9;        // الستارة مقفولة
+    const openAnim = 2.0;     // أنيميشن الفتح
+    const hero = 2.6;         // الأسماء
+    const tail = 1.8;         // وقفة أخيرة على آخر سكشن
     const n = info.count;
     const vh = info.vh || CSSH;
     const heights = info.heights || [];
@@ -202,6 +200,11 @@ async function main() {
     if (stops.length && Math.abs(endY - stops[stops.length - 1].y) < 40) stops[stops.length - 1].hold += tail;
     else stops.push({ y: endY, hold: tail });
 
+    // ميزانية الوقت: المدة المستهدفة تتوزّع على الوقفات
+    const budget = Math.max(1.2, (SECONDS - intro - openAnim - hero - tail) / Math.max(1, stops.length));
+    const TRANS = Math.min(0.9, budget * 0.28);
+    const DWELL = Math.max(1.4, budget - TRANS);
+    const per = TRANS + DWELL;
     const plan = [];
     let t = intro;
     plan.push({ at: t, what: 'open' });
