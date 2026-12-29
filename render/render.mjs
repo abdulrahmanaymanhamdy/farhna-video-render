@@ -102,7 +102,7 @@ const evaluate = async (expr) => {
 
 /* ---------- المشهد ---------- */
 const CLEAN_CSS = `
-#fhnNav,#mus,.ribbon,#fhnft,#ownft{display:none!important}
+#fhnNav,#mus,.ribbon,#fhnft,#ownft,#fhn-help{display:none!important}
 html{scrollbar-width:none!important}
 ::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 *{caret-color:transparent!important}
@@ -127,7 +127,7 @@ window.__fh = (function(){
   };
   window.__fhInfo = function(){
     var ss = secs();
-    return { count: ss.length, tops: ss.map(function(s){ return Math.round(topOf(s)); }), heights: ss.map(function(s){ return Math.round(s.getBoundingClientRect().height); }), vh: window.innerHeight, docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
+    return { count: ss.length, skip: ss.map(function(s){ return !!s.querySelector("input,textarea,select,#shr,#rsv,.rsvp"); }), tops: ss.map(function(s){ return Math.round(topOf(s)); }), heights: ss.map(function(s){ return Math.round(s.getBoundingClientRect().height); }), vh: window.innerHeight, docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
   };
   window.__fhStopTour = function(){
     try { window.dispatchEvent(new Event('touchstart', { bubbles: true })); } catch(e){}
@@ -185,8 +185,11 @@ async function main() {
     const n = info.count;
     const vh = info.vh || CSSH;
     const heights = info.heights || [];
+    const skip = info.skip || [];
+    const idx = [];
+    for (let i = 0; i < n; i++) if (!skip[i]) idx.push(i);   // نشيل سكشن تأكيد الحضور والمشاركة
     const stops = [];
-    for (let i = 0; i < n; i++) {   // كل السكشنز من أول واحد
+    for (const i of idx) {
       const top = info.tops[i];
       stops.push({ y: Math.max(0, top - 6), hold: 0 });
       const h = heights[i] || 0;
@@ -194,8 +197,9 @@ async function main() {
         for (let off = vh * 0.85; off < h - vh * 0.55; off += vh * 0.85) stops.push({ y: Math.round(top + off), hold: 0 });
       }
     }
-    const lastTop = info.tops[n - 1];
-    const lastBottom = lastTop + (heights[n - 1] || vh);
+    const lastIdx = idx.length ? idx[idx.length - 1] : n - 1;
+    const lastTop = info.tops[lastIdx];
+    const lastBottom = lastTop + (heights[lastIdx] || vh);
     const endY = Math.max(lastTop, Math.round(lastBottom - vh + 24));
     if (stops.length && Math.abs(endY - stops[stops.length - 1].y) < 40) stops[stops.length - 1].hold += tail;
     else stops.push({ y: endY, hold: tail });
