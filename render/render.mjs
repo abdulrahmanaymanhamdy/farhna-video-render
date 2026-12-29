@@ -47,6 +47,17 @@ function run(cmd, args, opts = {}) {
   });
 }
 
+function runRaw(cmd, args) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const chunks = [];
+    p.stdout.on('data', (d) => chunks.push(d));
+    p.stderr.on('data', () => { });
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(cmd + ' exited ' + code))));
+  });
+}
+
 /* ---------- CDP ---------- */
 let ws, msgId = 0;
 const pending = new Map();
@@ -181,12 +192,20 @@ async function main() {
     let coverJpg = null;
     try {
       await send('Page.navigate', { url: URL_IN });
-      await sleep(2200);
-      const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 94 });
+      await sleep(900);
+      await evaluate(`(function(){var s=document.createElement('style');s.id='fhvid-clean-cover';s.textContent=${JSON.stringify(CLEAN_CSS)};document.head.appendChild(s);return true;})()`);
+      try { await evaluate('document.fonts.ready.then(function(){return true;})'); } catch (e) { }
+      await sleep(1400);
+      const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 95, captureBeyondViewport: false, clip: { x: 0, y: 0, width: CSSW, height: CSSH, scale: 1 } });
+      const raw = path.join(tmp, 'cover-raw.jpg');
+      fs.writeFileSync(raw, Buffer.from(shot.data, 'base64'));
+      // لازم نفس مقاس فريمات التسجيل بالظبط وإلا concat بيتجاهله
       coverJpg = path.join(tmp, 'cover.jpg');
-      fs.writeFileSync(coverJpg, Buffer.from(shot.data, 'base64'));
-      console.log('→ الغلاف اتلقط');
+      await run('ffmpeg', ['-y', '-v', 'error', '-i', raw, '-vf', `scale=${CSSW}:${CSSH}:flags=lanczos`, '-q:v', '2', coverJpg]);
+      console.log('→ الغلاف اتلقط', CSSW + 'x' + CSSH);
     } catch (e) { console.log('  (الغلاف مش اتلقط: ' + e.message.slice(0, 80) + ')'); }
+    const COVER_SEC = coverJpg ? 2.0 : 0;
+    const BODY = Math.max(10, SECONDS - COVER_SEC);
     const URL_TOUR = URL_IN + (URL_IN.indexOf('?') >= 0 ? '&' : '?') + 'tour=' + Math.round(SECONDS) + '&clean=1&mute=1';
     console.log('→ وضع العرض التلقائي:', URL_TOUR);
     await send('Page.navigate', { url: URL_TOUR });
@@ -259,7 +278,8 @@ async function main() {
     plan.push({ at: t, what: 'hero' });
     t += hero;
     for (const st of stops) { plan.push({ at: t, what: 'scroll', y: st.y }); t += st.hold; }
-    const TOTAL = Math.max(SECONDS, Math.round(t * 1000) / 1000);
+    const TOTAL = SECONDS;   // المدة النهائية بالظبط: 2 ث غلاف + باقي العرض
+    console.log('→ العرض المحسوب:', t.toFixed(2) + 'ث | المدة النهائية:', TOTAL.toFixed(2) + 'ث (منها ' + COVER_SEC + 'ث غلاف)');
     console.log('→ خطة:', ['open', 'hero'].concat(stops.map((x) => 'y' + x.y)).join(' → '));
     console.log('→ وقفات:', stops.length + 1, '| المدة المحسوبة:', TOTAL.toFixed(2) + 'ث');
 
@@ -295,7 +315,7 @@ async function main() {
         if (Math.abs(got - step.y) > 8) console.log('  (تحذير: وقفة ' + step.y + ' وصلت ' + got + ')');
       }
     }
-    await waitUntil(TOTAL * 1000);
+    await waitUntil(BODY * 1000);
     await send('Page.stopScreencast');
     await sleep(300);
 
@@ -313,16 +333,26 @@ async function main() {
     }
     // نكمّل لـ30 ثانية بالظبط لو آخر فريم جه قبل كده
     const covered = frames.reduce((a, f, i) => a + (i + 1 < frames.length ? Math.max(0.004, (frames[i + 1].ts - frames[i].ts) / unit) : 0), 0);
-    const pad = Math.max(0, TOTAL - covered);
-    if (pad > 0.01) list.push(`duration ${pad.toFixed(4)}`);
+    const pad = Math.max(0, BODY - covered);
+    if (pad > 0.01) {
+      // نمدّ آخر فريم بالمدة الناقصة (آخر سكشن يقف ثابت في الكادر)
+      const lastLine = list.length - 1;
+      const lastDur = parseFloat(String(list[lastLine]).replace('duration ', '')) || 0.033;
+      list[lastLine] = `duration ${(lastDur + pad).toFixed(4)}`;
+    }
     list.push(`file '${frames[frames.length - 1].file}'`);
-    if (coverJpg) { list.unshift(`file '${coverJpg}'`, 'duration 2.000'); }
+    if (coverJpg) { list.unshift(`file '${coverJpg}'`, `duration ${COVER_SEC.toFixed(3)}`); }
     const listFile = path.join(tmp, 'list.txt');
     fs.writeFileSync(listFile, list.join('\n'));
 
     // لون خلفية القالب للـfade
-    let bgc = String(info.bg || '').match(/\d+/g) || [];
-    let FADE_HEX = '0x' + (bgc.length >= 3 ? bgc.slice(0,3).map(function(x){ return ('0' + Math.min(255, parseInt(x,10)).toString(16)).slice(-2); }).join('') : '000000');
+    let FADE_HEX = '0x000000';
+    try {
+      const buf = await runRaw('ffmpeg', ['-v', 'error', '-i', frames[frames.length - 1].file, '-vf', 'crop=iw:40:0:0,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+      if (buf.length >= 3) {
+        FADE_HEX = '0x' + [buf[0], buf[1], buf[2]].map(function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+      }
+    } catch (e) { console.log('  (لون الفيد مش متاح)'); }
     console.log('→ fade color:', FADE_HEX);
     const silent = path.join(tmp, 'silent.mp4');
     console.log('→ ترميز الفيديو');
