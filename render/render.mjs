@@ -174,6 +174,8 @@ async function main() {
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: CSSW, height: CSSH, deviceScaleFactor: DSF, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    // نوقف العرض التلقائي بتاع الصفحة (بيتحرك لوحده وبيتعارض مع السكرول بتاعنا)
+    try { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); } catch (e) { }
 
     console.log('→ فتح الصفحة');
     await send('Page.navigate', { url: URL_IN });
@@ -270,7 +272,7 @@ async function main() {
       if (step.what === 'open') {
         await evaluate("(function(){var e=document.getElementById('env'); if(e) e.click(); return true;})()");
         await sleep(300);
-        await evaluate("window.__fhStopTour()");   // نوقف العرض التلقائي بتاع الصفحة
+        for (let k = 0; k < 6; k++) { await evaluate("window.__fhStopTour()"); await sleep(220); }
       } else if (step.what === 'hero') {
         await evaluate("window.__fhScrollTo(0, 500)");
       } else {
