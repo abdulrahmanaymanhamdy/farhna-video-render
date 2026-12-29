@@ -103,6 +103,8 @@ const evaluate = async (expr) => {
 /* ---------- المشهد ---------- */
 const CLEAN_CSS = `
 #fhnNav,#mus,.ribbon,#fhnft,#ownft,#fhn-help,footer.foot,.foot{display:none!important}
+.sec .in>*,.sec .in.rv.in>*{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}
+.sec .in{opacity:1!important}
 html{scrollbar-width:none!important}
 ::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 *{caret-color:transparent!important}
@@ -127,7 +129,7 @@ window.__fh = (function(){
   };
   window.__fhInfo = function(){
     var ss = secs();
-    return { count: ss.length, skip: ss.map(function(s){ return !!s.querySelector("input,textarea,select,#shr,#rsv,.rsvp"); }), tops: ss.map(function(s){ return Math.round(topOf(s)); }), heights: ss.map(function(s){ return Math.round(s.getBoundingClientRect().height); }), vh: window.innerHeight, docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
+    return { bg: (function(){ try { return getComputedStyle(document.body).backgroundColor; } catch(e){ return ""; } })(), count: ss.length, skip: ss.map(function(s){ return !!s.querySelector("input,textarea,select,#shr,#rsv,.rsvp"); }), tops: ss.map(function(s){ return Math.round(topOf(s)); }), heights: ss.map(function(s){ return Math.round(s.getBoundingClientRect().height); }), vh: window.innerHeight, docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
   };
   window.__fhStopTour = function(){
     try { window.dispatchEvent(new Event('touchstart', { bubbles: true })); } catch(e){}
@@ -193,24 +195,30 @@ async function main() {
     const skip = info.skip || [];
     const idx = [];
     for (let i = 0; i < n; i++) if (!skip[i]) idx.push(i);   // نشيل سكشن تأكيد الحضور والمشاركة
+    const maxScroll = Math.max(0, (info.docH || 0) - vh);
+    const clampY = (y) => Math.round(Math.max(0, Math.min(maxScroll, y)));
     const stops = [];
     for (const i of idx) {
       const top = info.tops[i];
-      stops.push({ y: Math.max(0, top - 6), hold: 0 });
       const h = heights[i] || 0;
-      if (h > vh * 1.05) {   // سكشن أطول من الشاشة: وقفات جواه لحد آخره
-        for (let off = vh * 0.85; off < h - vh * 0.55; off += vh * 0.85) stops.push({ y: Math.round(top + off), hold: 0 });
+      if (h <= vh) {
+        // السكشن كامل في الكادر ومتوسّط
+        stops.push({ y: clampY(top - (vh - h) / 2), hold: 0 });
+      } else {
+        // سكشن أطول من الشاشة: نلفّه على كادرات متراكبة، آخر واحد بيوري آخره
+        const lastY = clampY(top + h - vh);
+        for (let off = 0; ; off += Math.max(120, vh * 0.78)) {
+          const y = clampY(top + off);
+          stops.push({ y, hold: 0 });
+          if (y >= lastY - 20) break;
+        }
+        if (Math.abs(stops[stops.length - 1].y - lastY) > 24) stops.push({ y: lastY, hold: 0 });
       }
     }
-    const lastIdx = idx.length ? idx[idx.length - 1] : n - 1;
-    const lastTop = info.tops[lastIdx];
-    const lastBottom = lastTop + (heights[lastIdx] || vh);
-    const endY = Math.max(lastTop, Math.round(lastBottom - vh + 24));
-    if (stops.length && Math.abs(endY - stops[stops.length - 1].y) < 40) stops[stops.length - 1].hold += tail;
-    else stops.push({ y: endY, hold: tail });
 
     // ميزانية الوقت: المدة المستهدفة تتوزّع على الوقفات
-    const budget = Math.max(1.2, (SECONDS - intro - openAnim - hero - tail) / Math.max(1, stops.length));
+    const END_HOLD = 1.9;   // 1.5 ثبات على آخر كادر + 0.4 fade
+    const budget = Math.max(1.1, (SECONDS - intro - openAnim - hero - END_HOLD) / Math.max(1, stops.length));
     const TRANS = Math.min(0.9, budget * 0.28);
     const DWELL = Math.max(1.4, budget - TRANS);
     const per = TRANS + DWELL;
@@ -222,7 +230,7 @@ async function main() {
     plan.push({ at: t, what: 'hero' });
     t += hero;
     for (const st of stops) { plan.push({ at: t, what: 'scroll', y: st.y }); t += st.hold; }
-    const TOTAL = Math.round(t * 1000) / 1000;
+    const TOTAL = Math.max(SECONDS, Math.round(t * 1000) / 1000);
     console.log('→ خطة:', ['open', 'hero'].concat(stops.map((x) => 'y' + x.y)).join(' → '));
     console.log('→ وقفات:', stops.length + 1, '| المدة المحسوبة:', TOTAL.toFixed(2) + 'ث');
 
@@ -278,10 +286,14 @@ async function main() {
     const listFile = path.join(tmp, 'list.txt');
     fs.writeFileSync(listFile, list.join('\n'));
 
+    // لون خلفية القالب للـfade
+    let bgc = String(info.bg || '').match(/\d+/g) || [];
+    let FADE_HEX = '0x' + (bgc.length >= 3 ? bgc.slice(0,3).map(function(x){ return ('0' + Math.min(255, parseInt(x,10)).toString(16)).slice(-2); }).join('') : '000000');
+    console.log('→ fade color:', FADE_HEX);
     const silent = path.join(tmp, 'silent.mp4');
     console.log('→ ترميز الفيديو');
     await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listFile,
-      '-vf', `fps=${FPS},scale=${W}:${H}:flags=lanczos,format=yuv420p`,
+      '-vf', `fps=${FPS},scale=${W}:${H}:flags=lanczos,format=yuv420p,fade=t=out:st=${Math.max(0, TOTAL - 0.4).toFixed(2)}:d=0.4:color=${FADE_HEX}`,
       '-c:v', 'libx264', '-preset', 'medium', '-crf', CRF, '-pix_fmt', 'yuv420p',
       '-t', String(TOTAL), '-movflags', '+faststart', silent]);
 
