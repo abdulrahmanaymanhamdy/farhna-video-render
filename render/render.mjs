@@ -178,11 +178,11 @@ async function main() {
     // نضافة الواجهة
     await evaluate(`(function(){var s=document.createElement('style');s.id='fhvid-clean';s.textContent=${JSON.stringify(CLEAN_CSS)};document.head.appendChild(s);window.scrollTo(0,0);return true;})()`);
     await sleep(300);
-    // نخفي السكشنز التفاعلية (تأكيد الحضور والمشاركة) خالص من الصفحة
-    await evaluate("(function(){[].slice.call(document.querySelectorAll('section')).forEach(function(s){ if(s.querySelector('input,textarea,select,#shr,#rsv,.rsvp')) s.style.display='none'; }); window.scrollTo(0,0); return true;})()");
-    await sleep(300);
+    // نخلي سكشن تأكيد الحضور ثابت (بدون حقول إدخال) بدل ما نشيله
+    await evaluate("(function(){[].slice.call(document.querySelectorAll('form.rsvp')).forEach(function(f){[].slice.call(f.querySelectorAll('input,textarea,button,.msg')).forEach(function(el){ if(el.type==='radio'){ el.disabled=true; return; } el.remove(); });}); window.scrollTo(0,0); return true;})()");
+    await sleep(400);
     try { info = await evaluate('window.__fhInfo()'); } catch (e) { }
-    if (info) console.log('→ بعد الحجب:', info.count, 'سكشن');
+    if (info) console.log('→ سكشنز بعد التثبيت:', info.count);
 
     // تايم لاين: بيتحسب من محتوى الدعوة — كل السكشنز لحد آخر واحد
     const intro = 0.9;        // الستارة مقفولة
@@ -194,7 +194,7 @@ async function main() {
     const heights = info.heights || [];
     const skip = info.skip || [];
     const idx = [];
-    for (let i = 0; i < n; i++) if (!skip[i]) idx.push(i);   // نشيل سكشن تأكيد الحضور والمشاركة
+    for (let i = 0; i < n; i++) idx.push(i);   // كل السكشنز من الغلاف لآخر واحد
     const maxScroll = Math.max(0, (info.docH || 0) - vh);
     const clampY = (y) => Math.round(Math.max(0, Math.min(maxScroll, y)));
     const stops = [];
@@ -218,7 +218,8 @@ async function main() {
 
     // ميزانية الوقت: المدة المستهدفة تتوزّع على الوقفات
     const END_HOLD = 1.9;   // 1.5 ثبات على آخر كادر + 0.4 fade
-    const budget = Math.max(1.1, (SECONDS - intro - openAnim - hero - END_HOLD) / Math.max(1, stops.length));
+    const PER = 4.2;   // زمن كل سكشن — المدة الكلية بتتحدد بعدد السكشنز
+    const budget = PER;
     const TRANS = Math.min(0.9, budget * 0.28);
     const DWELL = Math.max(1.4, budget - TRANS);
     const per = TRANS + DWELL;
