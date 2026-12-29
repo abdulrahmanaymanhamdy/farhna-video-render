@@ -24,6 +24,10 @@ on:
         description: "توكن معاينة المسودة (اختياري)"
         required: false
         default: ""
+      seconds:
+        description: "مدة الفيديو بالثواني"
+        required: false
+        default: "30"
 
 permissions:
   contents: read
@@ -58,7 +62,8 @@ jobs:
           node render/render.mjs \
             --url "${{ inputs.origin }}/invitation/${{ inputs.slug }}${{ inputs.pk != '' && format('?pk={0}', inputs.pk) || '' }}" \
             --out out.mp4 \
-            --max-mb 20
+            --max-mb 20 \
+            --seconds "${{ inputs.seconds }}"
 
       - name: ارفع الناتج على الموقع
         run: |
