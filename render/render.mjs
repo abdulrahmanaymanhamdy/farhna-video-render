@@ -177,7 +177,9 @@ async function main() {
 
 
     console.log('→ فتح الصفحة');
-    await send('Page.navigate', { url: URL_IN });
+    const URL_TOUR = URL_IN + (URL_IN.indexOf('?') >= 0 ? '&' : '?') + 'tour=' + Math.round(SECONDS) + '&clean=1&mute=1';
+    console.log('→ وضع العرض التلقائي:', URL_TOUR);
+    await send('Page.navigate', { url: URL_TOUR });
     await sleep(1500);
 
     // استنى السكشنز
@@ -240,6 +242,7 @@ async function main() {
     const per = TRANS + DWELL;
     for (const st of stops) st.hold = per;
     const plan = [];
+    const SELF_TOUR = true;   // الصفحة بتعمل العرض التلقائي بنفسها
     let t = intro;
     plan.push({ at: t, what: 'open' });
     t += openAnim;
@@ -266,7 +269,7 @@ async function main() {
 
     await send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
 
-    for (const step of plan) {
+    for (const step of (SELF_TOUR ? [] : plan)) {
       await waitUntil(step.at * 1000);
       if (step.what === 'open') {
         await evaluate("(function(){var e=document.getElementById('env'); if(e) e.click(); return true;})()");
