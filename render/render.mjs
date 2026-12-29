@@ -188,10 +188,10 @@ async function main() {
     const stops = [];
     for (let i = 0; i < n; i++) {   // كل السكشنز من أول واحد
       const top = info.tops[i];
-      stops.push({ y: Math.max(0, top - 6), hold: per });
+      stops.push({ y: Math.max(0, top - 6), hold: 0 });
       const h = heights[i] || 0;
       if (h > vh * 1.05) {   // سكشن أطول من الشاشة: وقفات جواه لحد آخره
-        for (let off = vh * 0.85; off < h - vh * 0.55; off += vh * 0.85) stops.push({ y: Math.round(top + off), hold: per });
+        for (let off = vh * 0.85; off < h - vh * 0.55; off += vh * 0.85) stops.push({ y: Math.round(top + off), hold: 0 });
       }
     }
     const lastTop = info.tops[n - 1];
@@ -205,6 +205,7 @@ async function main() {
     const TRANS = Math.min(0.9, budget * 0.28);
     const DWELL = Math.max(1.4, budget - TRANS);
     const per = TRANS + DWELL;
+    for (const st of stops) st.hold = per;
     const plan = [];
     let t = intro;
     plan.push({ at: t, what: 'open' });
