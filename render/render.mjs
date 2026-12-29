@@ -128,6 +128,19 @@ window.__fh = (function(){
       })(t0);
     });
   };
+  window.__fhStep = function(y, ms){
+    return new Promise(function(res){
+      var y0 = window.pageYOffset || 0, steps = 8, i = 0;
+      if (Math.abs(y - y0) < 2) { window.scrollTo(0, y); return res(true); }
+      var iv = setInterval(function(){
+        i++;
+        var k = Math.min(1, i / steps);
+        var e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
+        window.scrollTo(0, Math.round(y0 + (y - y0) * e));
+        if (k >= 1) { clearInterval(iv); window.scrollTo(0, y); res(true); }
+      }, Math.max(40, Math.round(ms / steps)));
+    });
+  };
   window.__fhInfo = function(){
     var ss = secs();
     return { bg: (function(){ try { return getComputedStyle(document.body).backgroundColor; } catch(e){ return ""; } })(), count: ss.length, skip: ss.map(function(s){ return !!s.querySelector("input,textarea,select,#shr,#rsv,.rsvp"); }), tops: ss.map(function(s){ return Math.round(topOf(s)); }), heights: ss.map(function(s){ return Math.round(s.getBoundingClientRect().height); }), vh: window.innerHeight, docH: document.documentElement.scrollHeight, env: !!document.getElementById('env'), music: (function(){ try { var p = JSON.parse(document.getElementById('inv-data').textContent); return { url: (p.d||{}).music_url || '', start: (p.d||{}).music_start || 0, end: (p.d||{}).music_end || 0 }; } catch(e){ return {}; } })() };
@@ -261,9 +274,8 @@ async function main() {
       } else if (step.what === 'hero') {
         await evaluate("window.__fhScrollTo(0, 500)");
       } else {
-        await evaluate(`window.__fhScrollTo(${step.y}, ${Math.round(TRANS * 1000)})`);
-        await sleep(Math.round(TRANS * 1000) + 120);
-        await evaluate(`(function(){ document.documentElement.style.scrollBehavior='auto'; document.body.style.scrollBehavior='auto'; window.scrollTo(0, ${step.y}); return window.pageYOffset; })()`);
+        const got = await evaluate(`window.__fhStep(${step.y}, ${Math.round(TRANS * 1000)}).then(function(){ return Math.round(window.pageYOffset); })`);
+        if (Math.abs(got - step.y) > 8) console.log('  (تحذير: وقفة ' + step.y + ' وصلت ' + got + ')');
       }
     }
     await waitUntil(TOTAL * 1000);
