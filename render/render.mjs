@@ -177,6 +177,16 @@ async function main() {
 
 
     console.log('→ فتح الصفحة');
+    // نلقط الغلاف المقفول الأول (ثانيتين في أول الفيديو)
+    let coverJpg = null;
+    try {
+      await send('Page.navigate', { url: URL_IN });
+      await sleep(2200);
+      const shot = await send('Page.captureScreenshot', { format: 'jpeg', quality: 94 });
+      coverJpg = path.join(tmp, 'cover.jpg');
+      fs.writeFileSync(coverJpg, Buffer.from(shot.data, 'base64'));
+      console.log('→ الغلاف اتلقط');
+    } catch (e) { console.log('  (الغلاف مش اتلقط: ' + e.message.slice(0, 80) + ')'); }
     const URL_TOUR = URL_IN + (URL_IN.indexOf('?') >= 0 ? '&' : '?') + 'tour=' + Math.round(SECONDS) + '&clean=1&mute=1';
     console.log('→ وضع العرض التلقائي:', URL_TOUR);
     await send('Page.navigate', { url: URL_TOUR });
@@ -306,6 +316,7 @@ async function main() {
     const pad = Math.max(0, TOTAL - covered);
     if (pad > 0.01) list.push(`duration ${pad.toFixed(4)}`);
     list.push(`file '${frames[frames.length - 1].file}'`);
+    if (coverJpg) { list.unshift(`file '${coverJpg}'`, 'duration 2.000'); }
     const listFile = path.join(tmp, 'list.txt');
     fs.writeFileSync(listFile, list.join('\n'));
 
