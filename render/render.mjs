@@ -105,6 +105,7 @@ const CLEAN_CSS = `
 #fhnNav,#mus,.ribbon,#fhnft,#ownft,#fhn-help,footer.foot,.foot{display:none!important}
 .sec .in>*,.sec .in.rv.in>*{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}
 .sec .in{opacity:1!important}
+html,body{scroll-behavior:auto!important}
 html{scrollbar-width:none!important}
 ::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 *{caret-color:transparent!important}
@@ -261,6 +262,8 @@ async function main() {
         await evaluate("window.__fhScrollTo(0, 500)");
       } else {
         await evaluate(`window.__fhScrollTo(${step.y}, ${Math.round(TRANS * 1000)})`);
+        await sleep(Math.round(TRANS * 1000) + 120);
+        await evaluate(`(function(){ document.documentElement.style.scrollBehavior='auto'; document.body.style.scrollBehavior='auto'; window.scrollTo(0, ${step.y}); return window.pageYOffset; })()`);
       }
     }
     await waitUntil(TOTAL * 1000);
