@@ -175,7 +175,12 @@ async function main() {
 
     // نضافة الواجهة
     await evaluate(`(function(){var s=document.createElement('style');s.id='fhvid-clean';s.textContent=${JSON.stringify(CLEAN_CSS)};document.head.appendChild(s);window.scrollTo(0,0);return true;})()`);
-    await sleep(400);
+    await sleep(300);
+    // نخفي السكشنز التفاعلية (تأكيد الحضور والمشاركة) خالص من الصفحة
+    await evaluate("(function(){[].slice.call(document.querySelectorAll('section')).forEach(function(s){ if(s.querySelector('input,textarea,select,#shr,#rsv,.rsvp')) s.style.display='none'; }); window.scrollTo(0,0); return true;})()");
+    await sleep(300);
+    try { info = await evaluate('window.__fhInfo()'); } catch (e) { }
+    if (info) console.log('→ بعد الحجب:', info.count, 'سكشن');
 
     // تايم لاين: بيتحسب من محتوى الدعوة — كل السكشنز لحد آخر واحد
     const intro = 0.9;        // الستارة مقفولة
