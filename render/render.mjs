@@ -102,7 +102,7 @@ const evaluate = async (expr) => {
 
 /* ---------- المشهد ---------- */
 const CLEAN_CSS = `
-#fhnNav,#mus,.ribbon,#fhnft,#ownft,#fhn-help{display:none!important}
+#fhnNav,#mus,.ribbon,#fhnft,#ownft,#fhn-help,footer.foot,.foot{display:none!important}
 html{scrollbar-width:none!important}
 ::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 *{caret-color:transparent!important}
