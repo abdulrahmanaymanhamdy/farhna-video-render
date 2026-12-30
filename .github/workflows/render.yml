@@ -1,33 +1,17 @@
+# نسخة معدّلة من .github/workflows/render.yml تصلح لريبو public
+# التغييرات: (١) التوكن و pk بيتقنّعوا في اللوجز (٢) الـURL مبيتطبعش كأمر (٣) خطوة رفع واحدة
 name: render-invitation-video
 
-# بيتشغّل من الوركر (workflow_dispatch) لما الأدمن يدوس «صدّر فيديو».
 on:
   workflow_dispatch:
     inputs:
-      slug:
-        description: "مسار الدعوة (بدون /invitation/)"
-        required: true
-      origin:
-        description: "أصل الموقع"
-        required: true
-        default: "https://farhna.abdulrahmanaymantech.online"
-      job_id:
-        description: "معرّف المهمة عندنا"
-        required: true
-      callback_url:
-        description: "لينك رفع الناتج"
-        required: true
-      callback_token:
-        description: "توكن الرفع"
-        required: true
-      pk:
-        description: "توكن معاينة المسودة (اختياري)"
-        required: false
-        default: ""
-      seconds:
-        description: "مدة الفيديو بالثواني"
-        required: false
-        default: "30"
+      slug:      { description: "مسار الدعوة", required: true }
+      origin:    { description: "أصل الموقع", required: true, default: "https://farhna.abdulrahmanaymantech.online" }
+      job_id:    { description: "معرّف المهمة", required: true }
+      callback_url:   { description: "لينك رفع الناتج", required: true }
+      callback_token: { description: "توكن الرفع", required: true }
+      pk:        { description: "توكن معاينة المسودة", required: false, default: "" }
+      seconds:   { description: "مدة الفيديو", required: false, default: "30" }
 
 permissions:
   contents: read
@@ -38,39 +22,38 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: تأكد من كروم و ffmpeg
+      # من أول خطوة: نقنّع التوكن وقيمة pk في كل اللوجز
+      - name: mask secrets
+        env:
+          CB: ${{ inputs.callback_token }}
+          PK: ${{ inputs.pk }}
         run: |
-          google-chrome --version || {
-            wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-            sudo apt-get update -qq
-            sudo apt-get install -y /tmp/chrome.deb
-          }
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y ffmpeg
-          fi
-          command -v ffmpeg && command -v ffprobe
+          echo "::add-mask::$CB"
+          [ -n "$PK" ] && echo "::add-mask::$PK"
+
+      - name: chrome + ffmpeg
+        run: |
+          google-chrome --version || { wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; sudo apt-get update -qq; sudo apt-get install -y /tmp/chrome.deb; }
+          command -v ffmpeg || sudo apt-get install -y ffmpeg
           ffmpeg -version 2>&1 | head -1
 
-      - name: رندر الدعوة (المدة من محتوى الدعوة، ١٠٨٠×١٩٢٠)
-        run: |
-          node render/render.mjs \
-            --url "${{ inputs.origin }}/invitation/${{ inputs.slug }}${{ inputs.pk != '' && format('?pk={0}', inputs.pk) || '' }}" \
-            --out out.mp4 \
-            --max-mb 20 \
-            --seconds "${{ inputs.seconds }}"
+      # الـURL بيتحسب في env، فمش بيظهر كأمر في اللوج
+      - name: render
+        env:
+          INV_URL: ${{ inputs.origin }}/invitation/${{ inputs.slug }}${{ inputs.pk != '' && format('?pk={0}', inputs.pk) || '' }}
+          SECS: ${{ inputs.seconds }}
+        run: node render/render.mjs --url "$INV_URL" --out out.mp4 --max-mb 20 --seconds "$SECS"
 
-      - name: ارفع الناتج على الموقع
+      - name: upload
+        env:
+          CB_URL: ${{ inputs.callback_url }}
+          CB_TOK: ${{ inputs.callback_token }}
+          JOB: ${{ inputs.job_id }}
         run: |
           set -e
           ls -lh out.mp4
-          curl -sS --fail-with-body -X POST "${{ inputs.callback_url }}" \
-            -H "x-job-token: ${{ inputs.callback_token }}" \
-            -F "job=${{ inputs.job_id }}" \
-            -F "file=@out.mp4;type=video/mp4" \
-            -w "\nHTTP %{http_code}\n"
+          curl -sS --fail-with-body -X POST "$CB_URL" -H "x-job-token: $CB_TOK" -F "job=$JOB" -F "file=@out.mp4;type=video/mp4"
